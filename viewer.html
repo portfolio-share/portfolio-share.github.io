@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio Viewer</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap');
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Pretendard', sans-serif;
+            color: white;
+        }
+
+        #loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-size: 1.5rem;
+            color: #38bdf8;
+            font-weight: 600;
+        }
+
+        #error-screen {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            flex-direction: column;
+            text-align: center;
+        }
+
+        #error-screen h1 {
+            color: #ef4444;
+            font-size: 2rem;
+            margin-bottom: 1rem;
+        }
+
+        #error-screen p {
+            color: #94a3b8;
+        }
+
+        iframe {
+            width: 100vw;
+            height: 100vh;
+            border: none;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">포트폴리오를 불러오는 중입니다...</div>
+    
+    <div id="error-screen">
+        <h1 id="error-title">접근 불가</h1>
+        <p id="error-desc">존재하지 않거나 만료된 링크입니다.</p>
+    </div>
+
+    <iframe id="viewer-frame" title="Portfolio Content"></iframe>
+
+    <script>
+        const GITHUB_USERNAME = "portfolio-share";
+        const REPOSITORY_NAME = "portfolio-share.github.io";
+
+        function getIssueIdFromUrl() {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get('id');
+        }
+
+        function makeIframeFriendly(url) {
+            if (!url) return url;
+            // Streamlit 앱 임베딩 허용 파라미터 추가
+            if (url.includes('streamlit.app')) {
+                if (!url.includes('embed=true')) {
+                    url = url + (url.includes('?') ? '&embed=true' : '?embed=true');
+                }
+            }
+            // 유튜브 일반 주소를 임베드 주소로 변환
+            else if (url.includes('youtube.com/watch')) {
+                try {
+                    const urlObj = new URL(url);
+                    const videoId = urlObj.searchParams.get('v');
+                    if (videoId) {
+                        url = `https://www.youtube.com/embed/${videoId}`;
+                    }
+                } catch(e) {}
+            }
+            // 유튜브 단축 주소를 임베드 주소로 변환
+            else if (url.includes('youtu.be/')) {
+                const parts = url.split('youtu.be/');
+                if (parts.length > 1) {
+                    const videoId = parts[1].split('?')[0];
+                    url = `https://www.youtube.com/embed/${videoId}`;
+                }
+            }
+            // http:// 누락 자동 추가
+            if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                url = 'https://' + url;
+            }
+            return url;
+        }
+
+        function showError(title, desc) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('viewer-frame').style.display = 'none';
+            const errorScreen = document.getElementById('error-screen');
+            errorScreen.style.display = 'flex';
+            if (title) document.getElementById('error-title').innerText = title;
+            if (desc) document.getElementById('error-desc').innerText = desc;
+        }
+
+        async function loadPortfolio() {
+            const issueId = getIssueIdFromUrl();
+            if (!issueId) {
+                showError('잘못된 접근', '유효한 포트폴리오 ID가 없습니다.');
+                return;
+            }
+
+            const API_URL = `https://api.github.com/repos/${GITHUB_USERNAME}/${REPOSITORY_NAME}/issues/${issueId}`;
+
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) {
+                    showError('접근 제한됨', '해당 포트폴리오를 찾을 수 없습니다.');
+                    return;
+                }
+
+                const issue = await response.json();
+
+                // Issue가 Closed 상태이면(만료됨) 접근 차단
+                if (issue.state !== 'open') {
+                    showError('접근 만료', '이 포트폴리오의 공유 기간이 만료되었습니다.');
+                    return;
+                }
+
+                // 본문 파싱
+                let data = {};
+                try {
+                    const cleanBody = issue.body.replace(/```json/g, '').replace(/```/g, '').trim();
+                    data = JSON.parse(cleanBody);
+                } catch (e) {
+                    showError('데이터 오류', '포트폴리오 정보를 읽을 수 없습니다.');
+                    return;
+                }
+
+                // 프론트엔드 이중 만료 체크
+                const expiresAt = new Date(data.expires_at);
+                const now = new Date();
+                if (now > expiresAt) {
+                    showError('접근 만료', '이 포트폴리오의 공유 기간이 만료되었습니다.');
+                    return;
+                }
+
+                // Iframe 친화적으로 URL 변환 및 표시
+                const finalUrl = makeIframeFriendly(data.target_url);
+                document.getElementById('loading').style.display = 'none';
+                const iframe = document.getElementById('viewer-frame');
+                iframe.src = finalUrl;
+                iframe.style.display = 'block';
+
+            } catch (error) {
+                showError('오류 발생', error.message);
+            }
+        }
+
+        loadPortfolio();
+    </script>
+</body>
+</html>
