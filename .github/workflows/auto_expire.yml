@@ -1,0 +1,28 @@
+name: Auto Expire Portfolios
+
+on:
+  schedule:
+    # 매 10분마다 실행 (GitHub 서버 상황에 따라 지연될 수 있음)
+    - cron: '*/10 * * * *'
+  workflow_dispatch: # 수동 실행 버튼 활성화
+
+jobs:
+  close-expired-issues:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write # Issue 상태를 닫기(Close) 위해 쓰기 권한 필요
+      contents: read
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          
+      - name: Run Expiration Checker
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/close_expired.py

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shared Portfolios</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap');
+        
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Pretendard', sans-serif;
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .header {
+            margin-top: 4rem;
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin: 0;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header p {
+            color: #94a3b8;
+            margin-top: 0.5rem;
+            font-size: 1.1rem;
+        }
+
+        .portfolio-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 2rem;
+            width: 90%;
+            max-width: 1200px;
+            padding-bottom: 4rem;
+        }
+
+        /* Glassmorphism Card */
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 1.5rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px -10px rgba(56, 189, 248, 0.3);
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+
+        .card-thumb {
+            width: 100%;
+            height: 160px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            object-fit: cover;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #475569;
+            font-size: 2rem;
+            overflow: hidden;
+        }
+
+        .card-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin: 0 0 0.5rem 0;
+            color: #e2e8f0;
+        }
+
+        .card-desc {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            margin: 0 0 1rem 0;
+            line-height: 1.5;
+            flex-grow: 1;
+        }
+
+        .card-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            color: #64748b;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            padding-top: 1rem;
+        }
+
+        .time-badge {
+            background: rgba(239, 68, 68, 0.2);
+            color: #fca5a5;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+
+        .loading {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 1.2rem;
+            margin-top: 2rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Shared Portfolios</h1>
+        <p>일시적으로 공유된 포트폴리오 모음입니다.</p>
+    </div>
+
+    <div id="loading" class="loading">포트폴리오 목록을 불러오는 중...</div>
+    <div id="portfolio-grid" class="portfolio-grid"></div>
+
+    <script>
+        // GitHub Repository 정보 설정
+        const GITHUB_USERNAME = "portfolio-share";
+        const REPOSITORY_NAME = "portfolio-share.github.io";
+        
+        // portfolio 라벨이 붙은 열려있는(Open) 이슈만 가져옵니다.
+        const API_URL = `https://api.github.com/repos/${GITHUB_USERNAME}/${REPOSITORY_NAME}/issues?state=open&labels=portfolio`;
+
+        async function fetchPortfolios() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('데이터를 불러오는데 실패했습니다.');
+                
+                const issues = await response.json();
+                const grid = document.getElementById('portfolio-grid');
+                document.getElementById('loading').style.display = 'none';
+
+                if (issues.length === 0) {
+                    grid.innerHTML = '<p style="text-align:center; color:#94a3b8; grid-column: 1 / -1;">현재 유효한 포트폴리오가 없습니다.</p>';
+                    return;
+                }
+
+                issues.forEach(issue => {
+                    // 본문(JSON) 파싱 시도
+                    let data = {};
+                    try {
+                        // markdown 코드블록(```json ... ```) 제거 및 파싱
+                        const cleanBody = issue.body.replace(/```json/g, '').replace(/```/g, '').trim();
+                        data = JSON.parse(cleanBody);
+                    } catch (e) {
+                        console.warn('Issue #', issue.number, '본문 파싱 실패. JSON 형식이 아닙니다.');
+                        return; // 파싱 실패한 이슈는 무시
+                    }
+
+                    // 만료 시간 계산 로직 (프론트엔드에서도 한 번 더 필터링)
+                    const expiresAt = new Date(data.expires_at);
+                    const now = new Date();
+                    
+                    if (now > expiresAt) return; // 이미 만료된 경우 표시 안 함
+
+                    // 남은 시간 계산
+                    const diffMs = expiresAt - now;
+                    const diffMins = Math.floor(diffMs / 60000);
+                    const diffHours = Math.floor(diffMins / 60);
+                    let timeText = diffHours > 0 ? `${diffHours}시간 남음` : `${diffMins}분 남음`;
+
+                    const card = document.createElement('a');
+                    card.href = `viewer.html?id=${issue.number}`;
+                    card.className = 'card';
+                    
+                    const thumbHtml = data.thumbnail 
+                        ? `<img src="${data.thumbnail}" alt="thumbnail">` 
+                        : `<span>💼</span>`;
+
+                    card.innerHTML = `
+                        <div class="card-thumb">${thumbHtml}</div>
+                        <h2 class="card-title">${issue.title}</h2>
+                        <p class="card-desc">${data.description || '상세 설명이 없습니다.'}</p>
+                        <div class="card-meta">
+                            <span>#${issue.number}</span>
+                            <span class="time-badge">⏳ ${timeText}</span>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+
+            } catch (error) {
+                document.getElementById('loading').innerText = '오류가 발생했습니다: ' + error.message;
+            }
+        }
+
+        fetchPortfolios();
+    </script>
+</body>
+</html>

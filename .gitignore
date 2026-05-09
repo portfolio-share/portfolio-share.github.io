@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.db
+*.jpg
+*.pdf
+scratch.py
+pdf_text.txt
+app.py
+templates/
